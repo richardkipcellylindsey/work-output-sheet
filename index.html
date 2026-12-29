@@ -75,3 +75,100 @@ const store={
  get(k){try{return localStorage.getItem(k)}catch(e){return mem[k]||null}},
  set(k,v){try{localStorage.setItem(k,v)}catch(e){mem[k]=v}},
  remove(k){try{localStorage.remove
+               };
+function showApp(mode){
+ $('front').style.display='none';$('app').style.display='block';
+ $('headBox').style.display=mode=='head'?'block':'none';
+ $('modeMsg').textContent=mode=='head'?'HEADTEACHER PANE':'TEACHER PANE';
+ applyO();listRecords();autoSave();
+}
+function openTeacher(){showApp('teacher')}
+function openHead(){
+ let p=prompt('Enter Headteacher PIN');
+ if(p===getPin())showApp('head');
+ else alert('Wrong PIN. Headteacher door will not open.');
+}
+function changePin(){
+ let old=prompt('Enter current PIN');
+ if(old!==getPin())return alert('Wrong current PIN');
+ let n=prompt('Enter new 4-digit PIN');
+ if(!/^[0-9]{4}$/.test(n||''))return alert('PIN must be exactly 4 numbers');
+ let c=prompt('Enter new PIN again to confirm');
+ if(n!==c)return alert('PINs do not match');
+ store.set('headPin',n);
+ alert('PIN changed successfully. Use new PIN next time.');
+}
+function levelOf(c){if(c.startsWith('KG'))return'KG';let n=+c.slice(1);return n<=3?'Lower Primary':n<=6?'Upper Primary':'JHS'}
+const SUB={"KG":["Language and Literacy","Numeracy","Creative Arts","Our World Our People"],
+"Lower Primary":["English Language","Mathematics","Science","Ghanaian Language","Religious and Moral Education","Creative Arts","Computing","Physical Education","History","French"],
+"Upper Primary":["English Language","Mathematics","Science","Ghanaian Language","Religious and Moral Education","Creative Arts","Computing","Physical Education","History","French","Social Studies"],
+"JHS":["English Language","Mathematics","Integrated Science","Social Studies","Ghanaian Language","French","Religious and Moral Education","Career Technology","Creative Arts and Design","Computing","Physical Education"]};
+let records=[];try{records=JSON.parse(store.get('recordsBook')||'[]')}catch(e){records=[]}
+let currentId=store.get('currentId')||'';
+function makeId(){return 'R'+Date.now()+Math.floor(Math.random()*9999)}
+function subjects(){let old=$('subject').value;$('subject').innerHTML=SUB[levelOf($('cls').value)].map(s=>`<option>${s}</option>`).join('');if(old)$('subject').value=old}
+for(let y=2026;y<=2036;y++)$('year').innerHTML+=`<option>${y}/${y+1}</option>`;
+for(let w=10;w<=15;w++)$('weeks').innerHTML+=`<option ${w==13?'selected':''}>${w}</option>`;
+function build(vals){let old=vals||[...document.querySelectorAll('td input')].map(x=>x.value);
+let n=+$('weeks').value,h='<table><tr><th></th>';
+for(let i=1;i<=n;i++)h+=`<th>Week ${i}</th>`;h+='<th>TOTAL</th></tr>';
+['CLASS EXERCISES (CE)','HOME WORKS (HW)'].forEach((r,row)=>{h+=`<tr><th>${r}</th>`;
+for(let i=1;i<=n;i++)h+=`<td><input type="number" min="0" class="v${row}" oninput="calc()"></td>`;
+h+=`<td class="total" id="t${row}">0</td></tr>`});$('tableBox').innerHTML=h+'</table>';
+[...document.querySelectorAll('td input')].forEach((x,i)=>x.value=old[i]||'');calc(false)}
+function totals(){let a=[0,0];[0,1].forEach(r=>document.querySelectorAll('.v'+r).forEach(x=>a[r]+=+x.value||0));return a}
+function calc(save=true){let[a,b]=totals();$('t0').textContent=a;$('t1').textContent=b;$('ceT').textContent=a;$('hwT').textContent=b;$('grand').textContent=a+b;if(save)autoSave()}
+function getRecord(){let[a,b]=totals();return{id:currentId,school:$('school').value,teacher:$('teacher').value,cls:$('cls').value,level:levelOf($('cls').value),subject:$('subject').value,year:$('year').value,term:$('term').value,weeks:$('weeks').value,vals:[...document.querySelectorAll('td input')].map(x=>x.value),ce:a,hw:b,date:new Date().toLocaleString()}}
+function key(r){return[r.teacher,r.subject,r.cls,r.term,r.year].join('|').toLowerCase()}
+function upsert(r,byKey=false){
+ let i=byKey?records.findIndex(x=>key(x)==key(r)):records.findIndex(x=>x.id&&x.id==r.id);
+ if(i>=0){r.id=records[i].id||r.id;records[i]=r}else records.push(r);
+ store.set('recordsBook',JSON.stringify(records));listRecords();return r;
+}
+function autoSave(){
+ if(!currentId){currentId=makeId();store.set('currentId',currentId)}
+ let r=getRecord();store.set('lastSheet',JSON.stringify(r));
+ if(r.teacher.trim()){upsert(r);$('saveMsg').textContent='Auto-saved: '+r.subject+' '+r.cls+' | CE '+r.ce+' HW '+r.hw}
+ else $('saveMsg').textContent='Enter teacher name to auto-save';
+}
+function saveRecord(){if(!$('teacher').value)return alert('Enter teacher name');autoSave();alert('Saved. Records: '+records.length)}
+function fileName(r){return(r.subject+'_'+r.cls+'_'+r.term+'_'+r.teacher).replace(/[^a-z0-9]+/gi,'_')+'.json'}
+function download(obj,name){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));a.download=name;a.click()}
+function downloadSheet(){autoSave();let r=getRecord();download(r,fileName(r));alert('Sheet downloaded. Attach in WhatsApp as Document to headteacher.')}
+async function shareWhatsApp(){autoSave();let r=getRecord();
+let f=new File([JSON.stringify(r)],fileName(r),{type:'application/json'});
+if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'Termly Work Output Sheet',text:r.subject+' '+r.cls+' '+r.term+' - '+r.teacher});return}catch(e){}}
+downloadSheet()}
+     function importSheet(e){let f=e.target.files[0];if(!f)return;f.text().then(t=>{let r=JSON.parse(t);r=upsert(r,true);loadRecord(r);alert('Imported: '+r.subject+' '+r.cls)}).catch(()=>alert('Invalid sheet file'))}
+function loadRecord(r){currentId=r.id||makeId();store.set('currentId',currentId);
+$('school').value=r.school||'';$('teacher').value=r.teacher||'';$('cls').value=r.cls||'B6';subjects();$('subject').value=r.subject;$('year').value=r.year;$('term').value=r.term;$('weeks').value=r.weeks;build(r.vals);
+store.set('lastSheet',JSON.stringify(getRecord()));window.scrollTo(0,0)}
+function listRecords(){let q=($('searchBox').value||'').toLowerCase();
+let list=records.filter(r=>JSON.stringify(r).toLowerCase().includes(q));
+$('summaryBox').innerHTML=`<b>Records: ${records.length} | CE: ${records.reduce((s,r)=>s+(r.ce||0),0)} | HW: ${records.reduce((s,r)=>s+(r.hw||0),0)}</b>`;
+$('recordsBox').innerHTML=list.map(r=>{let i=records.indexOf(r);
+return`<div class="record"><b>${r.subject} - ${r.cls}</b> | ${r.term} ${r.year}<br>Teacher: ${r.teacher} | CE: ${r.ce} | HW: ${r.hw}<br>
+<button onclick="loadRecord(records[${i}])">OPEN</button>
+<button onclick="deleteOne(${i})">DELETE</button></div>`}).join('')||'No records yet'}
+function deleteOne(i){if(confirm('Delete this record?')){records.splice(i,1);store.set('recordsBook',JSON.stringify(records));listRecords()}}
+function backup(){download(records,'Headteacher_Book_Backup.json')}
+function restore(e){e.target.files[0].text().then(t=>{records=JSON.parse(t);store.set('recordsBook',JSON.stringify(records));listRecords();alert('Book restored')})}
+function deleteAll(){
+ if(!records.length)return alert('No records to delete');
+ if(!confirm('Delete ALL '+records.length+' records?'))return;
+ records=[];store.remove('recordsBook');listRecords();alert('All records deleted');
+}
+function newSheet(){currentId=makeId();store.set('currentId',currentId);$('teacher').value='';build([]);$('saveMsg').textContent='New sheet started';store.remove('lastSheet')}
+function applyO(){$('app').style.maxWidth=$('orient').value=='landscape'?'1200px':'800px';$('orientMsg').textContent=' '+$('orient').value}
+function printPreview(){let s=$('ps')||document.createElement('style');s.id='ps';document.head.appendChild(s);s.textContent='@page{size:'+$('paper').value+' '+$('orient').value+';margin:10mm}';window.print()}
+subjects();
+let last=null;try{last=JSON.parse(store.get('lastSheet')||'null')}catch(e){}
+if(last)loadRecord(last);else build([]);
+listRecords();
+</script>
+<script>
+if('serviceWorker' in navigator){
+ navigator.serviceWorker.register('sw.js');
+}
+</script>
+</body></html>      
