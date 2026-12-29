@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Termly School Work Output Sheet</title>
+<style>
+body{font-family:Arial;margin:0;background:#eef3ee}
+#front{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;background:#006b3f;color:#fff;padding:20px}
+#front h1{font-size:40px}button{background:#fcd116;border:0;padding:13px 20px;font-weight:bold;border-radius:8px;margin:4px;cursor:pointer}
+.green{background:#25D366;color:#fff}.dark{background:#006b3f;color:#fff}.red{background:#c62828;color:#fff}
+#app{display:none;padding:15px;max-width:1200px;margin:auto;background:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px}
+label{font-weight:bold}input,select{width:100%;padding:10px;box-sizing:border-box}
+table{width:100%;border-collapse:collapse;margin-top:15px}th,td{border:1px solid #333;padding:6px;text-align:center}
+td input{width:52px;text-align:center}.total{font-weight:bold;background:#fff3cd;font-size:19px}
+.box{background:#e8f5e9;padding:12px;border-radius:8px;margin-top:15px}.box select{width:auto}
+.record{border:1px solid #999;padding:10px;margin:8px 0;border-radius:8px;background:#fafafa}
+#saveMsg{color:#006b3f;font-weight:bold}
+@media print{#front,.noPrint{display:none!important}#app{display:block;max-width:none}}
+</style></head><body>
+<div id="front"><div style="font-size:58px">🇬🇭</div>
+<h1>TERMLY SCHOOL<br>WORK OUTPUT SHEET</h1>
+<p>Created by<br><b>RICHARD KIP-CELLY LINDSEY</b></p>
+<p>Teacher Sheet • Headteacher Book • WhatsApp Transfer</p>
+<button onclick="openApp()">OPEN APP</button></div>
+
+<div id="app">
+<h2 style="text-align:center">TERMLY SCHOOL WORK OUTPUT SHEET</h2>
+<div class="grid">
+<label>School<input id="school" oninput="autoSave()"></label>
+<label>Teacher<input id="teacher" placeholder="Teacher name" oninput="autoSave()"></label>
+<label>Class<select id="cls" onchange="subjects();autoSave()">
+<option>KG1</option><option>KG2</option><option>B1</option><option>B2</option><option>B3</option>
+<option>B4</option><option>B5</option><option selected>B6</option><option>B7</option><option>B8</option><option>B9</option>
+</select></label>
+<label>Subject<select id="subject" onchange="autoSave()"></select></label>
+<label>Academic Year<select id="year" onchange="autoSave()"></select></label>
+<label>Term<select id="term" onchange="autoSave()"><option>Term 1</option><option>Term 2</option><option>Term 3</option></select></label>
+<label>Weeks<select id="weeks" onchange="build();autoSave()"></select></label>
+</div>
+<div id="tableBox"></div>
+<p><b>CE Total: <span id="ceT">0</span> &nbsp; HW Total: <span id="hwT">0</span> &nbsp; Grand: <span id="grand">0</span></b></p>
+<p id="saveMsg"></p>
+<p>Teacher Signature: ______________ Headteacher: ______________ Date: __________</p>
+
+<div class="noPrint box"><b>Teacher:</b><br>
+<button class="green" onclick="shareWhatsApp()">SHARE SHEET TO WHATSAPP</button>
+<button onclick="downloadSheet()">DOWNLOAD SHEET FILE</button>
+<button class="dark" onclick="saveRecord()">SAVE TO MY BOOK</button>
+<button onclick="newSheet()">NEW SHEET</button></div>
+
+<div class="noPrint box"><b>Headteacher Book:</b><br>
+<input type="file" accept=".json,.tws,application/json" onchange="importSheet(event)">
+<input id="searchBox" placeholder="Search teacher, subject, class, term, year..." oninput="listRecords()">
+<p id="summaryBox"></p><div id="recordsBox"></div>
+<button onclick="backup()">BACKUP ALL RECORDS</button>
+<label>Restore <input type="file" accept=".json" onchange="restore(event)"></label>
+<button class="red" onclick="deleteAll()">DELETE ALL TEST RECORDS</button></div>
+
+<div class="noPrint box"><b>Print:</b>
+Paper <select id="paper"><option>A4</option><option>A5</option><option>Letter</option><option>Legal</option></select>
+Orientation <select id="orient" onchange="applyO()"><option value="landscape">Landscape</option><option value="portrait">Portrait</option></select>
+<button onclick="printPreview()">PRINT PREVIEW</button><span id="orientMsg"></span></div>
+<p style="text-align:right"><i>Created by RICHARD KIP-CELLY LINDSEY</i></p>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const mem={};
+const store={
+ get(k){try{return localStorage.getItem(k)}catch(e){return mem[k]||null}},
+ set(k,v){try{localStorage.setItem(k,v)}catch(e){mem[k]=v}},
+ remove(k){try{localStorage.removeItem(k)}catch(e){delete mem[k]}}
+};
+function openApp(){$('front').style.display='none';$('app').style.display='block';applyO();listRecords();autoSave()}
+function levelOf(c){if(c.startsWith('KG'))return'KG';let n=+c.slice(1);return n<=3?'Lower Primary':n<=6?'Upper Primary':'JHS'}
+const SUB={"KG":["Language and Literacy","Numeracy","Creative Arts","Our World Our People"],
+"Lower Primary":["English Language","Mathematics","Science","Ghanaian Language","Religious and Moral Education","Creative Arts","Computing","Physical Education","History","French"],
+"Upper Primary":["English Language","Mathematics","Science","Ghanaian Language","Religious and Moral Education","Creative Arts","Computing","Physical Education","History","French","Social Studies"],
+"JHS":["English Language","Mathematics","Integrated Science","Social Studies","Ghanaian Language","French","Religious and Moral Education","Career Technology","Creative Arts and Design","Computing","Physical Education"]};
+let records=[];try{records=JSON.parse(store.get('recordsBook')||'[]')}catch(e){records=[]}
+let currentId=store.get('currentId')||'';
+function makeId(){return 'R'+Date.now()+Math.floor(Math.random()*9999)}
+function subjects(){let old=$('subject').value;$('subject').innerHTML=SUB[levelOf($('cls').value)].map(s=>`<option>${s}</option>`).join('');if(old)$('subject').value=old}
+for(let y=2026;y<=2036;y++)$('year').innerHTML+=`<option>${y}/${y+1}</option>`;
+for(let w=10;w<=15;w++)$('weeks').innerHTML+=`<option ${w==13?'selected':''}>${w}</option>`;
+function build(vals){let old=vals||[...document.querySelectorAll('td input')].map(x=>x.value);
+let n=+$('weeks').value,h='<table><tr><th></th>';
+for(let i=1;i<=n;i++)h+=`<th>Week ${i}</th>`;h+='<th>TOTAL</th></tr>';
+['CLASS EXERCISES (CE)','HOME WORKS (HW)'].forEach((r,row)=>{h+=`<tr><th>${r}</th>`;
+for(let i=1;i<=n;i++)h+=`<td><input type="number" min="0" class="v${row}" oninput="calc()"></td>`;
+h+=`<td class="total" id="t${row}">0</td></tr>`});$('tableBox').innerHTML=h+'</table>';
+[...document.querySelectorAll('td input')].forEach((x,i)=>x.value=old[i]||'');calc(false)}
+function totals(){let a=[0,0];[0,1].forEach(r=>document.querySelectorAll('.v'+r).forEach(x=>a[r]+=+x.value||0));return a}
+function calc(save=true){let[a,b]=totals();$('t0').textContent=a;$('t1').textContent=b;$('ceT').textContent=a;$('hwT').textContent=b;$('grand').textContent=a+b;if(save)autoSave()}
+function getRecord(){let[a,b]=totals();return{id:currentId,school:$('school').value,teacher:$('teacher').value,cls:$('cls').value,level:levelOf($('cls').value),subject:$('subject').value,year:$('year').value,term:$('term').value,weeks:$('weeks').value,vals:[...document.querySelectorAll('td input')].map(x=>x.value),ce:a,hw:b,date:new Date().toLocaleString()}}
+function key(r){return[r.teacher,r.subject,r.cls,r.term,r.year].join('|').toLowerCase()}
+function upsert(r,byKey=false){
+ let i=byKey?records.findIndex(x=>key(x)==key(r)):records.findIndex(x=>x.id&&x.id==r.id);
+ if(i>=0){r.id=records[i].id||r.id;records[i]=r}else records.push(r);
+ store.set('recordsBook',JSON.stringify(records));listRecords();return r;
+}
+function autoSave(){
+ if(!currentId){currentId=makeId();store.set('currentId',currentId)}
+ let r=getRecord();store.set('lastSheet',JSON.stringify(r));
+ if(r.teacher.trim()){upsert(r);$('saveMsg').textContent='Auto-saved one record: '+r.subject+' '+r.cls+' | CE '+r.ce+' HW '+r.hw+' | Records: '+records.length}
+ else $('saveMsg').textContent='Enter teacher name to auto-save to book';
+}
+function saveRecord(){if(!$('teacher').value)return alert('Enter teacher name');autoSave();alert('Saved to book. Records: '+records.length)}
+function fileName(r){return(r.subject+'_'+r.cls+'_'+r.term+'_'+r.teacher).replace(/[^a-z0-9]+/gi,'_')+'.json'}
+function download(obj,name){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj)],{type:'application/json'}));a.download=name;a.click()}
+function downloadSheet(){autoSave();let r=getRecord();download(r,fileName(r));alert('Sheet downloaded. Attach in WhatsApp as Document to headteacher.')}
+async function shareWhatsApp(){autoSave();let r=getRecord();
+let f=new File([JSON.stringify(r)],fileName(r),{type:'application/json'});
+if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'Termly Work Output Sheet',text:r.subject+' '+r.cls+' '+r.term+' - '+r.teacher});return}catch(e){}}
+downloadSheet()}
+function importSheet(e){let f=e.target.files[0];if(!f)return;f.text().then(t=>{let r=JSON.parse(t);r=upsert(r,true);loadRecord(r);alert('Imported: '+r.subject+' '+r.cls)}).catch(()=>alert('Invalid sheet file'))}
+function loadRecord(r){currentId=r.id||makeId();store.set('currentId',currentId);
+$('school').value=r.school||'';$('teacher').value=r.teacher||'';$('cls').value=r.cls||'B6';subjects();$('subject').value=r.subject;$('year').value=r.year;$('term').value=r.term;$('weeks').value=r.weeks;build(r.vals);
+store.set('lastSheet',JSON.stringify(getRecord()));window.scrollTo(0,0)}
+function listRecords(){let q=($('searchBox').value||'').toLowerCase();
+let list=records.filter(r=>JSON.stringify(r).toLowerCase().includes(q));
+$('summaryBox').innerHTML=`<b>Records: ${records.length} | CE: ${records.reduce((s,r)=>s+(r.ce||0),0)} | HW: ${records.reduce((s,r)=>s+(r.hw||0),0)}</b>`;
+$('recordsBox').innerHTML=list.map(r=>{let i=records.indexOf(r);
+return`<div class="record"><b>${r.subject} - ${r.cls}</b> | ${r.term} ${r.year}<br>Teacher: ${r.teacher} | CE: ${r.ce} | HW: ${r.hw}<br>
+<button onclick="loadRecord(records[${i}])">OPEN</button>
+<button onclick="deleteOne(${i})">DELETE</button></div>`}).join('')||'No records yet'}
+function deleteOne(i){if(confirm('Are you sure you want to delete this record?')){records.splice(i,1);store.set('recordsBook',JSON.stringify(records));listRecords()}}
+function backup(){download(records,'Headteacher_Book_Backup.json')}
+function restore(e){e.target.files[0].text().then(t=>{records=JSON.parse(t);store.set('recordsBook',JSON.stringify(records));listRecords();alert('Book restored')})}
+function deleteAll(){
+ if(records.length==0)return alert('No records to delete');
+ if(!confirm('Are you sure you want to delete these records?'))return;
+ if(!confirm('This will delete ALL '+records.length+' records in the Headteacher Book. Continue?'))return;
+ records=[];store.remove('recordsBook');listRecords();alert('All records deleted');
+}
+function newSheet(){currentId=makeId();store.set('currentId',currentId);$('teacher').value='';build([]);$('saveMsg').textContent='New sheet started';store.remove('lastSheet')}
+function applyO(){$('app').style.maxWidth=$('orient').value=='landscape'?'1200px':'800px';$('orientMsg').textContent=' '+$('orient').value}
+function printPreview(){let s=$('ps')||document.createElement('style');s.id='ps';document.head.appendChild(s);s.textContent='@page{size:'+$('paper').value+' '+$('orient').value+';margin:10mm}';window.print()}
+subjects();
+let last=null;try{last=JSON.parse(store.get('lastSheet')||'null')}catch(e){}
+if(last)loadRecord(last);else build([]);
+listRecords();
+</script></body></html>
